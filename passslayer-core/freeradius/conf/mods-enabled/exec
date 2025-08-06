@@ -1,0 +1,56 @@
+# -*- text -*-
+#
+#  Execute external programs
+#
+#  This module is useful only for 'xlat'.  To use it,
+#  put 'exec' into the 'instantiate' section.  You can then
+#  do dynamic translation of attributes like:
+#
+#  Attribute-Name = `%{exec:/path/to/program args}`
+#
+#  The value of the attribute will be replaced with the output
+#  of the program which is executed.  Due to RADIUS protocol
+#  limitations, any output over 253 bytes will be ignored.
+#
+#  The RADIUS attributes from the user request will be placed
+#  into environment variables of the executed program, as
+#  described in "man unlang" and in doc/configuration/variables.rst
+#
+#  See also "echo" for more sample configuration.
+#
+exec {
+	wait = no
+	input_pairs = request
+	shell_escape = yes
+	timeout = 10
+}
+
+# 证书绑定检测
+exec check_cert_binding {
+    wait = yes
+    program = "/usr/bin/python3 /etc/freeradius/check_cert_binding.py %{TLS-Client-Cert-Serial} %{Calling-Station-Id}"
+    input_pairs = request
+	output_pairs = control
+}
+
+# 证书滥用检测-1 (多终端滥用、认证失败过多、同MAC用多个证书)
+exec abuse_detector_1 {
+    wait = yes
+    program = "/usr/bin/python3 /etc/freeradius/cert_abuse_1.py %{TLS-Client-Cert-Serial} %{Calling-Station-Id}"
+}
+
+# 证书滥用检测-2 (异地登录)
+exec abuse_detector_2 {
+    wait = yes
+    program = "/usr/bin/python3 /etc/freeradius/cert_abuse_2.py %{TLS-Client-Cert-Serial} %{Called-Station-Id}"
+    input_pairs = request
+	output_pairs = control
+}
+
+# 证书滥用检测-3 (MAC地址频繁切换)
+exec abuse_detector_3 {
+    wait = yes
+    program = "/usr/bin/python3 /etc/freeradius/cert_abuse_3.py %{TLS-Client-Cert-Serial} %{Calling-Station-Id}"
+    input_pairs = request
+	output_pairs = control
+} 

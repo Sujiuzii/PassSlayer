@@ -1,0 +1,166 @@
+services:
+  # PostgreSQL 数据库服务
+  db:
+    image: docker.1ms.run/library/postgres:15-alpine
+    container_name: passslayer_db
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ./db/init_db.sql:/docker-entrypoint-initdb.d/init_db.sql
+    ports:
+      - "5432:5432"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # FreeRADIUS 认证服务器（包含证书异常检测）
+  freeradius:
+    build:
+      context: ./freeradius
+      dockerfile: Dockerfile
+    container_name: passslayer_freeradius
+    ports:
+      - "1812:1812/udp"
+      - "1813:1813/udp"
+    volumes:
+      - ./freeradius/conf:/etc/freeradius/3.0
+      - ./freeradius/certs:/etc/freeradius/certs
+      - freeradius_data:/etc/freeradius/data
+    restart: unless-stopped
+    depends_on:
+      - db
+
+  # FIDO2/WebAuthn 后端服务
+  fido2-backend:
+    build:
+      context: ./fido2-backend
+      dockerfile: Dockerfile
+    container_name: passslayer_fido2_backend
+    ports:
+      - "5000:5000"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      FLASK_ENV: development
+    restart: unless-stopped
+    depends_on:
+      - db
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # SSH 短期证书签发服务
+  ssh-cert-issuer:
+    build:
+      context: ./ssh-cert-issuer
+      dockerfile: Dockerfile
+    container_name: passslayer_ssh_cert_issuer
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./ssh-cert-issuer/ca_keys:/app/ca_keys:ro  # 只读挂载
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_HOST: db
+      DB_PORT: 5432
+    restart: unless-stopped
+    depends_on:
+      - db
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # EAP-TLS 证书签发服务
+  eap-tls-cert-issuer:
+    build:
+      context: ./eap-tls-cert-issuer
+      dockerfile: Dockerfile
+    container_name: passslayer_eap_tls_cert_issuer
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./eap-tls-cert-issuer/ca_keys:/app/ca_keys:ro  # 只读挂载
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_HOST: db
+      DB_PORT: 5432
+      CERT_VALIDITY_DAYS: 30
+    restart: unless-stopped
+    depends_on:
+      - db
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # 证书异常检测API服务
+  cert-abuse-api:
+    build:
+      context: ./cert-abuse-api
+      dockerfile: Dockerfile
+    container_name: passslayer_cert_abuse_api
+    ports:
+      - "5001:5001"
+    volumes:
+      - freeradius_data:/etc/freeradius/data:ro  # 只读访问FreeRADIUS数据
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_HOST: db
+      DB_PORT: 5432
+      FREERADIUS_DATA_PATH: /etc/freeradius/data
+    restart: unless-stopped
+    depends_on:
+      - db
+      - freeradius
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # DUBA风险评估引擎（替代OPA）
+  duba-risk-engine:
+    build:
+      context: ./duba-risk-engine
+      dockerfile: Dockerfile
+    container_name: passslayer_duba_risk_engine
+    ports:
+      - "8181:8181"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_HOST: db
+      DB_PORT: 5432
+    restart: unless-stopped
+    depends_on:
+      - db
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8181/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  db_data:
+    driver: local
+  freeradius_data:
+    driver: local 

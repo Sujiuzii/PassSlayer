@@ -1,0 +1,16 @@
+version: '3.8'
+services:
+  frontend:
+    build: .
+    image: zero-trust-frontend:latest
+    container_name: zero-trust-frontend
+    ports:
+      - "8050:80"
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    # 如需挂载nginx配置，可添加volumes
+    # volumes:
+    #   - ./nginx.conf:/etc/nginx/nginx.conf:ro 

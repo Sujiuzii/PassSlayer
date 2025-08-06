@@ -1,0 +1,61 @@
+# FreeRADIUS EAP 模块配置
+# 配置 EAP-TLS 认证
+
+eap {
+    # 默认 EAP 类型
+    default_eap_type = tls
+    
+    # 计时器配置
+    timer_expire = 60
+    max_requests = 2
+    
+    # EAP-TLS 配置
+    tls {
+        # 证书配置
+        private_key_file = /etc/freeradius/certs/server.key
+        certificate_file = /etc/freeradius/certs/server.crt
+        ca_file = /etc/freeradius/certs/ca.crt
+        
+        # 私钥密码（如果有）
+        # private_key_password = whatever
+        
+        # 随机数文件
+        random_file = /dev/urandom
+        
+        # 会话缓存配置
+        session_cache_enabled = yes
+        session_cache_size = 2048
+        session_cache_lifetime = 24
+        session_cache_timeout = 5
+        
+        # 密码套件配置
+        cipher_list = "PROFILE=SYSTEM"
+        
+        # 客户端证书验证
+        verify {
+            # 验证客户端证书
+            client_cert = yes
+            
+            # 验证客户端证书的 CA
+            ca_file = /etc/freeradius/certs/ca.crt
+            
+            # 验证客户端证书的用途
+            # extended_key_usage = "TLS Web Client Authentication"
+        }
+        
+        # 其他 EAP 方法（禁用）
+        # mschapv2 {
+        # }
+        # md5 {
+        # }
+        # leap {
+        # }
+        # gtc {
+        #     auth_type = PAP
+        # }
+        # peap {
+        # }
+        # ttls {
+        # }
+    }
+} 

@@ -1,0 +1,31 @@
+# FreeRADIUS SQL 模块配置
+# 用于连接 PostgreSQL 数据库
+
+sql {
+    driver = "postgresql"
+    dialect = "postgresql"
+    
+    # 数据库连接配置
+    server = "db"
+    port = 5432
+    login = "${POSTGRES_USER}"
+    password = "${POSTGRES_PASSWORD}"
+    radius_db = "${POSTGRES_DB}"
+    
+    # 连接池配置
+    num_sql_socks = 5
+    lifetime = 0
+    max_queries = 0
+    
+    # 查询配置
+    read_groups = yes
+    remove_stale_sessions = yes
+    
+    # 查询文件
+    $INCLUDE ${confdir}/mods-config/sql/main/postgresql/queries.conf
+    
+    # 连接重试配置
+    connect_timeout = 5
+    retry_delay = 1
+    max_retries = 3
+} 

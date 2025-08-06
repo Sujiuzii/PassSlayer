@@ -1,0 +1,134 @@
+# PassSlayer FreeRADIUS 默认站点配置
+# 包含证书异常检测功能
+
+server default {
+    listen {
+        type = auth
+        ipaddr = *
+        port = 1812
+        limit {
+            max_connections = 16
+            lifetime = 0
+            idle_timeout = 30
+        }
+    }
+
+    listen {
+        ipaddr = *
+        port = 1813
+        type = acct
+        limit {
+        }
+    }
+
+    authorize {
+        filter_username
+        preprocess
+        chap
+        mschap
+        digest
+
+        # 证书异常检测 - R5: MAC地址频繁切换检测
+        if (&TLS-Client-Cert-Serial && &Calling-Station-Id) {
+            abuse_detector_3
+            if ("%{control:Tmp-String-0}" == "FAIL") {
+                reject
+            }
+        }
+
+        suffix
+        eap {
+            ok = return
+        }
+        files
+        sql
+        expiration
+        logintime
+        pap
+    }
+
+    authenticate {
+        Auth-Type PAP {
+            pap
+        }
+
+        Auth-Type CHAP {
+            chap
+        }
+
+        Auth-Type MS-CHAP {
+            mschap
+        }
+
+        mschap
+        digest
+
+        # EAP认证
+        eap
+
+        # 证书绑定检测
+        if (&TLS-Client-Cert-Serial && &Calling-Station-Id) {
+            check_cert_binding
+            if ("%{control:Tmp-String-0}" == "FAIL") {
+                # 认证失败时执行滥用检测
+                abuse_detector_1
+                reject
+            }
+        }
+    }
+
+    preacct {
+        preprocess
+        acct_unique
+        suffix
+        files
+    }
+
+    accounting {
+        detail
+        unix
+        radutmp
+        exec
+        attr_filter.accounting_response
+    }
+
+    session {
+        radutmp
+        sql
+    }
+
+    post-auth {
+        update {
+            &reply: += &session-state:
+        }
+
+        # 认证成功后的异地登录检测
+        if (&TLS-Client-Cert-Serial && &Called-Station-Id) {
+            abuse_detector_2
+            if ("%{control:Tmp-String-0}" == "FAIL") {
+                reject
+            }
+        }
+
+        # 再次执行MAC切换检测
+        if (&TLS-Client-Cert-Serial && &Calling-Station-Id) {
+            abuse_detector_3
+            if ("%{control:Tmp-String-0}" == "FAIL") {
+                reject
+            }
+        }
+
+        exec
+        remove_reply_message_if_eap
+        attr_filter.access_accept
+    }
+
+    pre-proxy {
+        attr_filter.pre-proxy
+    }
+
+    post-proxy {
+        attr_filter.post-proxy
+        eap
+    }
+} 
